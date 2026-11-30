@@ -163,5 +163,7 @@ function problemWith(key: UserAttribute, value: unknown): string | null {
       ? `At most ${issue.maximum} values`
       : `At most ${issue.maximum} characters`;
   }
+  // The alias schema words its own refusals.
+  if (key === 'emailAliases' && issue) return issue.message;
   return key === 'email' ? 'Not an email address' : 'Not a valid value';
 }

@@ -134,9 +134,8 @@ export const userDetailSchema = userSummarySchema.extend({
   otherMailbox: z.array(z.string()),
   otherHomePhone: z.array(z.string()),
   otherMobile: z.array(z.string()),
-  // Read-only derived from proxyAddresses: every entry NOT prefixed with
-  // uppercase `SMTP:` (the primary), with the case-insensitive `smtp:`
-  // prefix stripped for display.
+  // The `smtp:` (alias) entries of proxyAddresses, prefix stripped, less
+  // the tenant's *.onmicrosoft.com addresses. Edited through the patch.
   emailAliases: z.array(z.string()),
   // directReports DNs resolved against user_cache_records. Entries with a
   // null id (and null enabled) are users not currently in the cache —
@@ -332,6 +331,22 @@ const editableStringField = z.string().max(256).nullable();
 //   []                → also a delete (no values)
 //   [a, b, …]         → replace all values
 const editableArrayField = z.array(z.string().max(256)).max(50).nullable();
+// The account's whole list of email aliases, as UserDetail.emailAliases
+// shows it. The server turns it into adds and deletes of `smtp:` entries in
+// proxyAddresses; the primary and other address types are left alone.
+const emailAliasesField = z
+  .array(
+    z
+      .string()
+      .trim()
+      .email({ message: 'Not an email address' })
+      .max(256)
+      .refine((v) => !v.toLowerCase().endsWith('.onmicrosoft.com'), {
+        message: 'Microsoft 365 manages onmicrosoft.com addresses',
+      }),
+  )
+  .max(100)
+  .nullable();
 // `.strict()` here is the writable-attribute allow-list. Reserved attributes
 // like `memberOf`, `userAccountControl`, `objectSid`, `objectGUID`, and
 // `nTSecurityDescriptor` are deliberately absent and `.strict()` rejects them
@@ -372,6 +387,7 @@ export const userUpdateRequestSchema = z.object({
       otherMailbox: editableArrayField.optional(),
       otherHomePhone: editableArrayField.optional(),
       otherMobile: editableArrayField.optional(),
+      emailAliases: emailAliasesField.optional(),
     })
     .strict()
     .refine((p) => Object.keys(p).length > 0, { message: 'patch must contain at least one field' }),

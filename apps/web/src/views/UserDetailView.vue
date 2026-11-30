@@ -304,6 +304,12 @@ function scalarFieldsForSection(s: SectionKey): ScalarField[] {
 
 const ARRAY_FIELDS: ArrayField[] = [
   {
+    key: 'emailAliases',
+    label: 'Aliases',
+    placeholder: 'one address per line',
+    section: 'email',
+  },
+  {
     key: 'otherMailbox',
     label: 'Personal email',
     placeholder: 'one address per line',
@@ -1495,18 +1501,6 @@ watch(user, (u) => {
                 }}</small>
               </div>
             </div>
-
-            <div v-if="sec === 'email' && user.emailAliases.length > 0" class="ident-subblock">
-              <div class="fld-label">
-                Aliases
-                <span class="ds-tab-count mono">{{ user.emailAliases.length }}</span>
-              </div>
-              <div class="multi-chips">
-                <span v-for="alias in user.emailAliases" :key="alias" class="multi-chip mono">{{
-                  alias
-                }}</span>
-              </div>
-            </div>
           </section>
 
           <section class="ident-section">
@@ -2306,16 +2300,6 @@ watch(user, (u) => {
   display: flex;
   align-items: baseline;
   gap: 8px;
-}
-
-/* Read-only sub-content within a section (Email aliases, etc.). Spaced so
-   it sits clearly under the editable rows but doesn't get its own border. */
-.ident-subblock {
-  margin-top: 12px;
-}
-
-.ident-subblock .fld-label {
-  margin-bottom: 4px;
 }
 
 /* Identity tab "More from directory" + Raw LDAP shared list ------------- */

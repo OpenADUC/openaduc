@@ -372,6 +372,9 @@ export interface UserAttributePatch {
   otherHomePhone?: string[] | null | undefined;
   otherMobile?: string[] | null | undefined;
   postOfficeBox?: string[] | null | undefined;
+  // The whole list of `smtp:` aliases in proxyAddresses; null or empty
+  // removes them all. The primary and other address types are kept.
+  emailAliases?: string[] | null | undefined;
 }
 
 export interface ResetPasswordInput {

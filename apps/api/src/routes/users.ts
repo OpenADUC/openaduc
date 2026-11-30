@@ -35,6 +35,7 @@ import { z } from 'zod';
 import { describeDeleteBlock, userDeleteBlockReason } from '../lib/userDeletion.js';
 import { lockoutDurationFor, lockoutEnd } from '../lib/lockout.js';
 import { lookupsFor, matchEntries } from '../lib/userMatch.js';
+import { emailAliases, primarySmtpAddress } from '../lib/proxyAddresses.js';
 import {
   AppError,
   BadRequest,
@@ -685,7 +686,6 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const raw = refreshed.user.rawAttributes;
-      const emailAliases = deriveEmailAliases(raw['proxyAddresses']);
       const directReports = await resolveDirectReports(
         app,
         provider.id,
@@ -788,7 +788,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
         otherMailbox: rawArrayValues(raw['otherMailbox']),
         otherHomePhone: rawArrayValues(raw['otherHomePhone']),
         otherMobile: rawArrayValues(raw['otherMobile']),
-        emailAliases,
+        emailAliases: emailAliases(raw['proxyAddresses']),
         directReports,
         groupMemberships: memberships.map((m) => ({
           id: m.id,
@@ -891,6 +891,12 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       if (!result.ok) {
         if (result.errorCode === 'permission_denied') {
           throw app.httpErrors.forbidden('directory rejected the change');
+        }
+        if (result.errorCode === 'conflict') {
+          throw app.httpErrors.conflict(result.errorMessage ?? 'address already in use');
+        }
+        if (result.errorCode === 'policy_violation') {
+          throw app.httpErrors.unprocessableEntity(result.errorMessage ?? 'change refused');
         }
         throw app.httpErrors.badGateway(`update failed: ${result.errorCode ?? 'unknown'}`);
       }
@@ -1521,32 +1527,6 @@ function parseMfaMethods(v: unknown): string[] {
  * `maxAgeDays` is supplied by the caller via `resolveMaxPwdAgeDays(provider)`
  * so the domain-policy lookup happens once per request rather than per row.
  */
-/**
- * Compute email aliases from the proxyAddresses attribute.
- *
- * AD stores proxyAddresses as a multi-valued attribute with prefixes:
- *   - `SMTP:user@example.com` (uppercase) — the primary, mirrored to `mail`
- *   - `smtp:alias@example.com` (lowercase) — additional aliases
- *   - `X400:` / `sip:` / etc — other address types we ignore here
- *
- * Beyond the prefix filter, we also drop M365 system aliases ending in
- * `*.onmicrosoft.com` (and the routing variant `*.mail.onmicrosoft.com`)
- * — those are tenant-internal addresses the operator can't act on.
- */
-/** The primary (`SMTP:`) proxy address, prefix stripped, or null. */
-function primarySmtpAddress(v: unknown): string | null {
-  const primary = rawArrayValues(v).find((entry) => entry.startsWith('SMTP:'));
-  return primary ? primary.slice(5) : null;
-}
-
-function deriveEmailAliases(v: unknown): string[] {
-  return rawArrayValues(v)
-    .filter((entry) => !entry.startsWith('SMTP:'))
-    .filter((entry) => entry.toLowerCase().startsWith('smtp:'))
-    .map((entry) => entry.slice(5))
-    .filter((addr) => !addr.toLowerCase().endsWith('.onmicrosoft.com'));
-}
-
 /**
  * Resolve directReports DNs against user_cache_records. Anything not in the
  * cache is returned with a null id so the UI can render the DN without a
