@@ -79,7 +79,10 @@ const COUNTRY_NONE = '0';
 
 /** A single-valued string attribute, read live from `live` and from the cache's `cached`. */
 function textField(
-  attribute: Exclude<keyof UserAttributePatch, 'otherMailbox' | 'otherHomePhone' | 'otherMobile'>,
+  attribute: Exclude<
+    keyof UserAttributePatch,
+    'otherMailbox' | 'otherHomePhone' | 'otherMobile' | 'emailAliases'
+  >,
   live: (user: DirectoryUser) => unknown = (u) => u.rawAttributes[attribute],
   cached: (user: CachedUser) => unknown = (u) => u.raw_attributes_json[attribute],
 ): Field<string | null> {

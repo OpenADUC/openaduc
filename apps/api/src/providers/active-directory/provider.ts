@@ -77,6 +77,7 @@ import {
 import { ShowDeletedControl, TreeDeleteControl, deletedObjectControls } from './controls.js';
 import { withAllMembers } from './memberRange.js';
 import { planUserRename } from './rename.js';
+import { emailAliases, planEmailAliases, primarySmtpAddress } from '../../lib/proxyAddresses.js';
 import { describeDeleteBlock, userDeleteBlockReason } from '../../lib/userDeletion.js';
 import {
   describeGroupDeleteBlock,
@@ -1057,7 +1058,39 @@ export class ActiveDirectoryProvider implements DirectoryProvider {
         if (!target) return { ok: false, reason: 'not_found', errorMessage: 'user not found' };
         const before = normalizeUser(target);
 
-        const changes = buildAttributeChanges(patch);
+        const { emailAliases: aliases, ...attributes } = patch;
+        const changes = buildAttributeChanges(attributes);
+        if (aliases !== undefined) {
+          const mail =
+            attributes.email !== undefined ? attributes.email?.trim() || null : before.email;
+          const plan = planEmailAliases(asStringArray(target.proxyAddresses), mail, aliases ?? []);
+          if (!plan.ok) {
+            return { ok: false, reason: 'policy_violation', errorMessage: plan.message };
+          }
+          // Checked first so a taken address names its holder rather than
+          // failing as AD's own constraint error, or not at all: AD doesn't
+          // enforce unique proxyAddresses, Exchange Online does, at sync.
+          for (const address of plan.newAddresses) {
+            const conflict = await this.findNameClash(client, { email: address }, null, {
+              exceptObjectGuid: before.objectGuid,
+            });
+            if (conflict) return { ok: false, reason: 'conflict', errorMessage: conflict };
+          }
+          // Value adds and deletes, not a replace, so entries this edit
+          // doesn't own (the primary, X500, SIP, ...) are never rewritten.
+          for (const [operation, values] of [
+            ['delete', plan.remove],
+            ['add', plan.add],
+          ] as const) {
+            if (values.length === 0) continue;
+            changes.push(
+              new Change({
+                operation,
+                modification: new Attribute({ type: 'proxyAddresses', values }),
+              }),
+            );
+          }
+        }
         if (changes.length === 0) {
           // Idempotent no-op: nothing changed.
           return { ok: true, before: snapshotForAudit(before), after: snapshotForAudit(before) };
@@ -3158,6 +3191,9 @@ function snapshotForAudit(user: DirectoryUser): Record<string, unknown> {
     otherMailbox: rawAuditArray(raw['otherMailbox']),
     otherHomePhone: rawAuditArray(raw['otherHomePhone']),
     otherMobile: rawAuditArray(raw['otherMobile']),
+    // An alias edit can stamp the primary on an account without one.
+    primarySmtpAddress: primarySmtpAddress(raw['proxyAddresses']),
+    emailAliases: emailAliases(raw['proxyAddresses']),
   };
 }
 
