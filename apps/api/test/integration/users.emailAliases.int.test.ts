@@ -10,15 +10,16 @@ import {
   type TestClient,
 } from './harness.js';
 
-const proxies = async (sam: string): Promise<string[]> => {
-  const v = (await readDirectoryUser(sam, ['proxyAddresses']))?.proxyAddresses;
-  return (Array.isArray(v) ? v : v ? [v] : []).map(String).sort();
-};
+const SAMS = ['alice.anders', 'bob.baker', 'erin.evans'];
+const values = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(String);
+const proxies = async (sam: string): Promise<string[]> =>
+  values((await readDirectoryUser(sam, ['proxyAddresses']))?.proxyAddresses).sort();
 
 describe('editing a user’s email aliases', () => {
   let api: TestApi;
   let operator: TestClient;
   const ids: Record<string, string> = {};
+  const original: Record<string, { mail: string[]; proxyAddresses: string[] }> = {};
 
   beforeAll(async () => {
     reseedDirectory();
@@ -27,16 +28,19 @@ describe('editing a user’s email aliases', () => {
     operator = api.client();
     await operator.signIn(api, 'oa.operator');
     await operator.stepUp();
-    for (const sam of ['alice.anders', 'bob.baker', 'erin.evans']) {
+    for (const sam of SAMS) {
       const search = await operator.get(`/api/users?q=${sam}`);
       ids[sam] = search.json<{ rows: { id: string }[] }>().rows[0]!.id;
+      const entry = await readDirectoryUser(sam, ['mail', 'proxyAddresses']);
+      original[sam] = { mail: values(entry?.mail), proxyAddresses: values(entry?.proxyAddresses) };
     }
   });
 
   afterAll(async () => {
-    for (const sam of ['alice.anders', 'bob.baker', 'erin.evans']) {
-      await setUserAttribute(sam, 'proxyAddresses', []);
-      await setUserAttribute(sam, 'mail', []);
+    // Other files rely on the fixtures' addresses.
+    for (const sam of SAMS) {
+      await setUserAttribute(sam, 'proxyAddresses', original[sam]!.proxyAddresses);
+      await setUserAttribute(sam, 'mail', original[sam]!.mail);
     }
     await api?.close();
   });
