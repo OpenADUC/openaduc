@@ -123,6 +123,27 @@ describe('useUserAttributeEdit', () => {
     expect(edit.valid.value).toBe(true);
   });
 
+  it('refuses an alias that isn’t an address the operator can add', () => {
+    const { edit } = setup(aUserDetail({ emailAliases: ['jd@corp.example'] }));
+    edit.draft.emailAliases = 'jd@corp.example\nnot an address';
+    expect(edit.problems.value).toEqual({ emailAliases: 'Not an email address' });
+
+    edit.draft.emailAliases = 'jd@corp.example\njane@tenant.onmicrosoft.com';
+    expect(edit.problems.value).toEqual({
+      emailAliases: 'Microsoft 365 manages onmicrosoft.com addresses',
+    });
+
+    edit.draft.emailAliases = 'jd@corp.example\njane.doe@corp.example';
+    expect(edit.valid.value).toBe(true);
+    expect(edit.changes.value).toEqual([
+      {
+        key: 'emailAliases',
+        from: ['jd@corp.example'],
+        to: ['jd@corp.example', 'jane.doe@corp.example'],
+      },
+    ]);
+  });
+
   it('prompts step-up on the first save, then saves', async () => {
     const { edit, auth, onSaved } = setup();
     edit.draft.title = 'Lead Analyst';
